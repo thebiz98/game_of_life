@@ -4,7 +4,7 @@ This is the shared specification for the project. Code should match the names an
 
 ## Goals
 
-- A Windows screensaver that runs Conway's Game of Life on a random starting grid.
+- A Windows screensaver that runs Conway's Game of Life from random and designed starting layouts.
 - Lightweight: low CPU, stable memory, one small file, nothing to install.
 - Simple code, with the game rules kept apart from Windows code.
 - Room for a browser version later.
@@ -40,6 +40,8 @@ Each cell is alive or dead and has 8 neighbours. All cells update at the same ti
     +--> LifeSession     |
            |             |
            +-> LifeGrid <+
+           |      ^
+           +-> StartLayouts -> Patterns
 
               both tested with tests/patterns/*.txt
 ```
@@ -52,7 +54,7 @@ Each cell is alive or dead and has 8 neighbours. All cells update at the same ti
 GameOfLife.sln
 build.ps1                    tests, builds, copies the result to dist/
 docs/HLD.md
-src/core/                    LifeGrid, LifeSession
+src/core/                    LifeGrid, Patterns, StartLayouts, LifeSession
 src/screensaver/             Screensaver.csproj and the Windows classes
 tests/Tests.csproj           tests
 tests/patterns/*.txt         shared test patterns
@@ -71,32 +73,66 @@ dist/GameOfLife.scr          build output, not committed
 | `int Width`, `int Height` | Size in cells. |
 | `bool IsAlive(int x, int y)` | `x` is the column, `y` the row, both from 0 at the top left. |
 | `void SetAlive(int x, int y, bool alive)` | Sets one cell. Does not affect the changed list. |
+| `void Clear()` | Makes every cell dead. |
 | `void Randomize(Random random, double density)` | Replaces every cell; each is alive with probability `density` (0 to 1). |
 | `void Step()` | Advances one generation. |
-| `int ChangedCount` | How many cells the last `Step()` changed. Zero after construction and `Randomize`. |
+| `int ChangedCount` | How many cells the last `Step()` changed. Zero after construction, `Clear` and `Randomize`. |
 | `int GetChangedIndex(int i)` | The i-th changed cell as `y * Width + x`. |
 
 It keeps two `byte[]` buffers and swaps them. `Step()` allocates nothing.
+
+### `Patterns`
+
+Named shapes as small text drawings, `#` alive and `.` dead, one string per row: `GliderGun` (Gosper gun, 36 x 9, fires down and right), `LightShip`, `MediumShip`, `HeavyShip` (all heading left), `RPentomino` and `Acorn`. `StartLayouts` flips and turns them as needed.
+
+### `StartLayouts`
+
+`enum StartLayout { Random, Mirrored, GunBattle, Fleet, Seeds }`. All but `Random` are *designed* layouts.
+
+| Member | Behaviour |
+|---|---|
+| `StartLayouts(Random random, double density, double randomShare)` | Throws `ArgumentOutOfRangeException` if `density` or `randomShare` is not from 0 to 1. |
+| `StartLayout Choose(int width, int height)` | Picks the layout for the next game. |
+| `void Place(LifeGrid grid, StartLayout layout)` | Replaces the whole grid with that layout. `ChangedCount` becomes 0. Throws `ArgumentException` if the layout does not fit the grid. |
+| `static int RunGenerations(StartLayout layout)` | Fixed length of the game, or 0 to run until it goes quiet. |
+
+Choosing: `Random` with probability `randomShare`, otherwise an equal pick among the designed layouts that fit, leaving out the designed layout chosen last if there is another. `GunBattle`, `Fleet` and `Seeds` fit when the long side is at least 100 cells and the short side at least 50. On smaller grids, including the preview box, only `Random` and `Mirrored` are used.
+
+| Layout | Start | Generations |
+|---|---|---|
+| `Random` | `Randomize` with `density`. | 0 |
+| `Mirrored` | Random cells at `density`, mirrored left-right, or both left-right and top-bottom, with equal chance. The rules keep the symmetry. | 0 |
+| `GunBattle` | Guns along the top and bottom edges, all firing inwards. | 600 |
+| `Fleet` | Rows of ships in both halves, heading for each other. | 200 |
+| `Seeds` | Scattered R-pentominoes and acorns that burst into chaos. | 400 |
+
+`GunBattle`, `Fleet` and `Seeds` are planned in landscape, with W the long side and H the short side. If the grid is taller than wide, x and y are swapped when cells are set. A *shift* is a new random number of cells for each pattern and axis. The spacing guarantees that patterns never overlap.
+
+- **Gun battle:** a gun in each corner, 4 cells plus a shift of 0-5 from both edges, firing towards the centre. If W is at least 184, four more guns stand on both sides of the middle, along the top and bottom, firing down or up and away from the middle. Measured from W/2, the left one starts at -44 and the right one at +4, plus a shift of 0-5, with the same distance from the edges as the corner guns.
+- **Fleet:** slots start at x = 2, 18, 34... while x + 12 <= W/2, and y = 2, 11, 20... while y + 8 < H. Each slot holds a ship heading right, at x plus a shift of 0-4 and y plus a shift of 0-2. The mirror slot in the right half holds one heading left, with its own shift. Each ship's type is random.
+- **Seeds:** W x H / 3700 seeds, rounded, at least 3 and at most W / 16. The width is split into that many equal strips. Each seed is centred in its strip with a shift of -4 to 4, with its y anywhere in the middle half of the height. Type and flips are random.
 
 ### `LifeSession`
 
 | Member | Behaviour |
 |---|---|
-| `LifeSession(LifeGrid grid, Random random, double density, int activityWindow, double minActivity)` | Randomizes the grid and starts. Throws `ArgumentOutOfRangeException` if `density` or `minActivity` is not from 0 to 1, or `activityWindow` is below 1. |
+| `LifeSession(LifeGrid grid, StartLayouts layouts, int activityWindow, double minActivity)` | Chooses and places a layout and starts. Throws `ArgumentOutOfRangeException` if `minActivity` is not from 0 to 1, or `activityWindow` is below 1. |
 | `LifeGrid Grid` | The grid being run. |
-| `bool Advance()` | Moves on one tick. Returns true if it restarted with a new random grid, meaning everything must be redrawn; false if it did a normal step. |
+| `StartLayout Layout` | The layout this game started from. |
+| `bool Advance()` | Moves on one tick. Returns true if it restarted with a new layout, meaning everything must be redrawn; false if it did a normal step. |
 
 Restart logic:
 
 1. *Activity* is the share of all cells changed by a step, averaged over the last `activityWindow` steps. The average stops one quiet step from causing a restart.
-2. Once `activityWindow` steps have run, an `Advance()` that finds activity below `minActivity` restarts instead of stepping. Activity equal to the minimum continues.
-3. A restart randomizes the grid and forgets the recorded activity. It does not also step.
+2. For a layout that runs until quiet: once `activityWindow` steps have run, an `Advance()` that finds activity below `minActivity` restarts instead of stepping. Activity equal to the minimum continues.
+3. For a layout with a fixed length: after that many steps, the next `Advance()` restarts. Activity is ignored, because these layouts start sparse and never reach the minimum.
+4. A restart chooses and places a layout and forgets the recorded steps. It does not also step.
 
 The session keeps the last `activityWindow` values of `ChangedCount` and their running total, so the check costs almost nothing.
 
 Most of the grid is empty and stays that way, so activity is low even in a lively game: about 28% on the first step, 7% after 10 seconds and 3% after a minute. That is why the minimum is only 4%.
 
-There is no time limit, because games go quiet by themselves. In 3,420 simulated games on five grid sizes, from the preview box to 384 x 216, all fell below 4%. Full-screen sizes took a median of about 35 seconds and at most 79. A grid of only a few cells could stay above the minimum forever, but no real window is that small.
+Random and mirrored games have no time limit, because they go quiet by themselves. In 3,420 simulated random games on five grid sizes, from the preview box to 384 x 216, all fell below 4%. Full-screen sizes took a median of about 35 seconds and at most 79. A grid of only a few cells could stay above the minimum forever, but no real window is that small.
 
 ## Screensaver classes (namespace `GameOfLife.Screensaver`)
 
@@ -118,6 +154,7 @@ There is no time limit, because games go quiet by themselves. In 3,420 simulated
 | Live colour | `#E8E2C8`, a warm off-white |
 | Background colour | `#0A0A0A` |
 | Starting density | 0.25 |
+| Random share | 0.35 (35% of games start from plain random cells) |
 | Activity window | 30 generations (3 seconds) |
 | Minimum activity | 0.04 (4% of cells) |
 | Mouse movement to exit | more than 10 px |
@@ -197,4 +234,3 @@ Lives in `src/web/`:
 
 - Colour by cell age, or fading as cells die.
 - A settings window for speed, cell size and colours.
-- Starting from well-known patterns.

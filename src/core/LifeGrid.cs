@@ -47,6 +47,13 @@ namespace GameOfLife.Core
 
         public void SetAlive(int x, int y, bool alive) => _cells[y * Width + x] = alive ? (byte)1 : (byte)0;
 
+        /// <summary>Makes every cell dead.</summary>
+        public void Clear()
+        {
+            Array.Clear(_cells, 0, _cells.Length);
+            ChangedCount = 0;
+        }
+
         /// <summary>Replaces every cell; each is alive with probability density (0 to 1).</summary>
         public void Randomize(Random random, double density)
         {

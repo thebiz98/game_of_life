@@ -78,6 +78,25 @@ namespace GameOfLife.Tests
         }
 
         [Fact]
+        public void ClearKillsEveryCellAndClearsTheChangedList()
+        {
+            var grid = RandomGrid(20, 13, 3);
+            grid.Step();
+            Assert.NotEqual(0, grid.ChangedCount);
+
+            grid.Clear();
+
+            Assert.Equal(0, CountAlive(grid));
+            Assert.Equal(0, grid.ChangedCount);
+
+            grid.Step();
+
+            Assert.Equal(0, CountAlive(grid));
+            Assert.Equal(0, grid.ChangedCount);
+        }
+
+
+        [Fact]
         public void ChangedCellsMatchTheDifferenceMadeByStep()
         {
             var grid = RandomGrid(31, 17, 5);
