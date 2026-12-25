@@ -2,35 +2,33 @@ using System;
 
 namespace GameOfLife.Core
 {
-    /// <summary>Runs a random game and starts a new one when it settles or has run long enough.</summary>
+    /// <summary>Runs a random game and starts a new one when too few cells are changing.</summary>
     public class LifeSession
     {
-        private const int CycleHistory = 60;
-        private const int NotSettled = -1;
-
         private readonly Random _random;
         private readonly double _density;
-        private readonly int _settledGenerations;
-        private readonly int _maxGenerations;
-        private readonly CycleDetector _detector = new CycleDetector(CycleHistory);
+        private readonly double _minActivity;
 
-        private int _generation;  // steps since the last restart
-        private int _settledLeft; // steps still to show once a cycle is found, or NotSettled
+        // Ring buffer of the last ChangedCount values, with their total.
+        private readonly int[] _window;
+        private long _total;
+        private int _recorded; // steps in the window
+        private int _next;     // slot for the next step, the oldest once full
 
-        public LifeSession(LifeGrid grid, Random random, double density, int settledGenerations, int maxGenerations)
+        public LifeSession(LifeGrid grid, Random random, double density, int activityWindow, double minActivity)
         {
             if (grid == null) throw new ArgumentNullException(nameof(grid));
             if (random == null) throw new ArgumentNullException(nameof(random));
             // Written this way round so that NaN is rejected too.
             if (!(density >= 0 && density <= 1)) throw new ArgumentOutOfRangeException(nameof(density));
-            if (settledGenerations < 0) throw new ArgumentOutOfRangeException(nameof(settledGenerations));
-            if (maxGenerations < 1) throw new ArgumentOutOfRangeException(nameof(maxGenerations));
+            if (activityWindow < 1) throw new ArgumentOutOfRangeException(nameof(activityWindow));
+            if (!(minActivity >= 0 && minActivity <= 1)) throw new ArgumentOutOfRangeException(nameof(minActivity));
 
             Grid = grid;
             _random = random;
             _density = density;
-            _settledGenerations = settledGenerations;
-            _maxGenerations = maxGenerations;
+            _window = new int[activityWindow];
+            _minActivity = minActivity;
 
             Restart();
         }
@@ -40,29 +38,36 @@ namespace GameOfLife.Core
         /// <summary>Moves on one tick. True means a new random grid, so everything must be redrawn.</summary>
         public bool Advance()
         {
-            if (_settledLeft == 0 || _generation >= _maxGenerations)
+            if (_recorded == _window.Length && Activity() < _minActivity)
             {
                 Restart();
                 return true;
             }
 
             Grid.Step();
-            _generation++;
-
-            if (_settledLeft != NotSettled)
-                _settledLeft--;
-            else if (_detector.Record(Grid.ComputeHash()))
-                _settledLeft = _settledGenerations;
-
+            Record(Grid.ChangedCount);
             return false;
+        }
+
+        // The share of cells changed per step, over a full window. Dividing once, rather than
+        // multiplying the minimum up, keeps rounding from pushing an exact match below it.
+        private double Activity() => _total / ((double)_window.Length * Grid.Width * Grid.Height);
+
+        private void Record(int changed)
+        {
+            _total += changed - _window[_next]; // the slot is zero until the window is full
+            _window[_next] = changed;
+            _next = _next == _window.Length - 1 ? 0 : _next + 1;
+            if (_recorded < _window.Length) _recorded++;
         }
 
         private void Restart()
         {
             Grid.Randomize(_random, _density);
-            _detector.Reset();
-            _generation = 0;
-            _settledLeft = NotSettled;
+            Array.Clear(_window, 0, _window.Length);
+            _total = 0;
+            _recorded = 0;
+            _next = 0;
         }
     }
 }

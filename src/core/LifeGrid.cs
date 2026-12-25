@@ -100,17 +100,5 @@ namespace GameOfLife.Core
             if (i < 0 || i >= ChangedCount) throw new ArgumentOutOfRangeException(nameof(i));
             return _changed[i];
         }
-
-        /// <summary>64-bit FNV-1a hash of all cells.</summary>
-        public ulong ComputeHash()
-        {
-            ulong hash = 14695981039346656037UL;
-            foreach (byte cell in _cells)
-            {
-                hash ^= cell;
-                hash = unchecked(hash * 1099511628211UL);
-            }
-            return hash;
-        }
     }
 }

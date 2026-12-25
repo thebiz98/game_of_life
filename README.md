@@ -1,6 +1,6 @@
 # Game of Life screensaver
 
-A lightweight Windows screensaver that runs [Conway's Game of Life](https://en.wikipedia.org/wiki/Conway%27s_Game_of_Life). It fills the screen with random cells, lets them evolve, and starts again when the pattern settles. Each monitor runs its own game.
+A lightweight Windows screensaver that runs [Conway's Game of Life](https://en.wikipedia.org/wiki/Conway%27s_Game_of_Life). It fills the screen with random cells, lets them evolve, and starts again when too little is moving. Each monitor runs its own game.
 
 The design is described in [docs/HLD.md](docs/HLD.md).
 
@@ -49,7 +49,7 @@ The display must stay on longer than the wait time, or you won't see the screens
 
 ## Change how it looks
 
-Speed, cell size, colours and restart timing are in `src/screensaver/Settings.cs`. Edit, then build again. If you copied the file to `System32`, copy the new one there too.
+Speed, cell size, colours and restart timing are in `src/screensaver/Settings.cs`. Edit, then build again. To restart sooner, raise `MinActivity`; to let games run longer, lower it. If you copied the file to `System32`, copy the new one there too.
 
 ## Run the tests
 

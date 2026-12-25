@@ -62,7 +62,7 @@ namespace GameOfLife.Tests
             var a = RandomGrid(20, 13, 42);
             var b = RandomGrid(20, 13, 42);
 
-            Assert.Equal(Snapshot(a), Snapshot(b));
+            Assert.Equal(GridCells.Snapshot(a), GridCells.Snapshot(b));
         }
 
         [Fact]
@@ -84,9 +84,9 @@ namespace GameOfLife.Tests
 
             for (int generation = 0; generation < 10; generation++)
             {
-                bool[] before = Snapshot(grid);
+                bool[] before = GridCells.Snapshot(grid);
                 grid.Step();
-                bool[] after = Snapshot(grid);
+                bool[] after = GridCells.Snapshot(grid);
 
                 var reported = new bool[before.Length];
                 for (int i = 0; i < grid.ChangedCount; i++)
@@ -101,23 +101,6 @@ namespace GameOfLife.Tests
             }
         }
 
-        [Fact]
-        public void EqualGridsHaveEqualHashes()
-        {
-            Assert.Equal(RandomGrid(15, 9, 8).ComputeHash(), RandomGrid(15, 9, 8).ComputeHash());
-        }
-
-        [Fact]
-        public void ChangingACellChangesTheHash()
-        {
-            var grid = RandomGrid(15, 9, 8);
-            ulong original = grid.ComputeHash();
-
-            grid.SetAlive(14, 8, !grid.IsAlive(14, 8));
-
-            Assert.NotEqual(original, grid.ComputeHash());
-        }
-
         [Theory]
         [InlineData(3, 3, 1)]
         [InlineData(3, 11, 2)]
@@ -127,14 +110,14 @@ namespace GameOfLife.Tests
         public void StepMatchesASimpleReference(int width, int height, int seed)
         {
             var grid = RandomGrid(width, height, seed);
-            bool[] reference = Snapshot(grid);
+            bool[] reference = GridCells.Snapshot(grid);
 
             for (int generation = 0; generation < 12; generation++)
             {
                 grid.Step();
                 reference = ReferenceStep(reference, width, height);
 
-                Assert.Equal(reference, Snapshot(grid));
+                Assert.Equal(reference, GridCells.Snapshot(grid));
             }
         }
 
@@ -165,19 +148,10 @@ namespace GameOfLife.Tests
             return next;
         }
 
-        private static bool[] Snapshot(LifeGrid grid)
-        {
-            var cells = new bool[grid.Width * grid.Height];
-            for (int y = 0; y < grid.Height; y++)
-                for (int x = 0; x < grid.Width; x++)
-                    cells[y * grid.Width + x] = grid.IsAlive(x, y);
-            return cells;
-        }
-
         private static int CountAlive(LifeGrid grid)
         {
             int count = 0;
-            foreach (bool alive in Snapshot(grid))
+            foreach (bool alive in GridCells.Snapshot(grid))
                 if (alive) count++;
             return count;
         }

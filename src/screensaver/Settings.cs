@@ -17,11 +17,14 @@ namespace GameOfLife.Screensaver
         /// <summary>Chance that each cell starts alive.</summary>
         public const double StartingDensity = 0.25;
 
-        /// <summary>Generations a settled pattern stays visible before restarting.</summary>
-        public const int SettledGenerations = 30;
+        /// <summary>Generations over which activity is averaged.</summary>
+        public const int ActivityWindow = 30;
 
-        /// <summary>Generations after which a game restarts regardless.</summary>
-        public const int MaxGenerations = 6000;
+        /// <summary>
+        /// A game restarts when the share of cells changing per generation averages below this.
+        /// Higher restarts sooner: at full screen, 0.05 gives a median of about 23 s rather than 35 s.
+        /// </summary>
+        public const double MinActivity = 0.04;
 
         /// <summary>The mouse must move further than this, in pixels, to exit.</summary>
         public const int MouseExitDistance = 10;

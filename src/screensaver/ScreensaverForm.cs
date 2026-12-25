@@ -94,8 +94,8 @@ namespace GameOfLife.Screensaver
                 new LifeGrid(_renderer.Columns, _renderer.Rows),
                 _random,
                 Settings.StartingDensity,
-                Settings.SettledGenerations,
-                Settings.MaxGenerations);
+                Settings.ActivityWindow,
+                Settings.MinActivity);
             _renderer.DrawAll(_session.Grid);
 
             if (!IsPreview)

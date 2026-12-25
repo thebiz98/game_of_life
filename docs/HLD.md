@@ -38,9 +38,8 @@ Each cell is alive or dead and has 8 neighbours. All cells update at the same ti
  ScreensaverForm -> GridRenderer                    life.js (rules)
     |                    |
     +--> LifeSession     |
-           |      |      |
-           |   CycleDetector
-           +--> LifeGrid <+
+           |             |
+           +-> LifeGrid <+
 
               both tested with tests/patterns/*.txt
 ```
@@ -53,7 +52,7 @@ Each cell is alive or dead and has 8 neighbours. All cells update at the same ti
 GameOfLife.sln
 build.ps1                    tests, builds, copies the result to dist/
 docs/HLD.md
-src/core/                    LifeGrid, CycleDetector, LifeSession
+src/core/                    LifeGrid, LifeSession
 src/screensaver/             Screensaver.csproj and the Windows classes
 tests/Tests.csproj           tests
 tests/patterns/*.txt         shared test patterns
@@ -76,34 +75,28 @@ dist/GameOfLife.scr          build output, not committed
 | `void Step()` | Advances one generation. |
 | `int ChangedCount` | How many cells the last `Step()` changed. Zero after construction and `Randomize`. |
 | `int GetChangedIndex(int i)` | The i-th changed cell as `y * Width + x`. |
-| `ulong ComputeHash()` | 64-bit FNV-1a hash of all cells. |
 
 It keeps two `byte[]` buffers and swaps them. `Step()` allocates nothing.
-
-### `CycleDetector`
-
-| Member | Behaviour |
-|---|---|
-| `CycleDetector(int historyLength)` | How many recent hashes to remember. |
-| `bool Record(ulong hash)` | Returns true if the hash is among those remembered, then remembers it, dropping the oldest when full. |
-| `void Reset()` | Forgets everything. |
-
-A repeated hash means the game has become still or is repeating. `LifeSession` uses a history of 60, kept as a constant there, which covers the common cycle lengths, including 2, 3 and 15 together (30).
 
 ### `LifeSession`
 
 | Member | Behaviour |
 |---|---|
-| `LifeSession(LifeGrid grid, Random random, double density, int settledGenerations, int maxGenerations)` | Randomizes the grid and starts. |
+| `LifeSession(LifeGrid grid, Random random, double density, int activityWindow, double minActivity)` | Randomizes the grid and starts. Throws `ArgumentOutOfRangeException` if `density` or `minActivity` is not from 0 to 1, or `activityWindow` is below 1. |
 | `LifeGrid Grid` | The grid being run. |
 | `bool Advance()` | Moves on one tick. Returns true if it restarted with a new random grid, meaning everything must be redrawn; false if it did a normal step. |
 
 Restart logic:
 
-1. Each normal tick steps the grid and records its hash.
-2. Once a cycle is found, the session is *settled*. It runs `settledGenerations` more steps, so the final pattern stays visible, and the next `Advance()` restarts.
-3. After `maxGenerations` steps the next `Advance()` restarts regardless. This covers long cycles the detector misses, such as a glider circling the wrapped grid.
-4. A restart randomizes the grid and resets the detector and counters. It does not also step.
+1. *Activity* is the share of all cells changed by a step, averaged over the last `activityWindow` steps. The average stops one quiet step from causing a restart.
+2. Once `activityWindow` steps have run, an `Advance()` that finds activity below `minActivity` restarts instead of stepping. Activity equal to the minimum continues.
+3. A restart randomizes the grid and forgets the recorded activity. It does not also step.
+
+The session keeps the last `activityWindow` values of `ChangedCount` and their running total, so the check costs almost nothing.
+
+Most of the grid is empty and stays that way, so activity is low even in a lively game: about 28% on the first step, 7% after 10 seconds and 3% after a minute. That is why the minimum is only 4%.
+
+There is no time limit, because games go quiet by themselves. In 3,420 simulated games on five grid sizes, from the preview box to 384 x 216, all fell below 4%. Full-screen sizes took a median of about 35 seconds and at most 79. A grid of only a few cells could stay above the minimum forever, but no real window is that small.
 
 ## Screensaver classes (namespace `GameOfLife.Screensaver`)
 
@@ -125,9 +118,11 @@ Restart logic:
 | Live colour | `#E8E2C8`, a warm off-white |
 | Background colour | `#0A0A0A` |
 | Starting density | 0.25 |
-| Settled generations | 30 (3 seconds) |
-| Maximum generations | 6000 (10 minutes) |
+| Activity window | 30 generations (3 seconds) |
+| Minimum activity | 0.04 (4% of cells) |
 | Mouse movement to exit | more than 10 px |
+
+These are constants in the code, not a config file. The screensaver is one file that may sit in `System32`, where a config beside it could get separated and would need admin rights to edit. If settings should change without a rebuild, the settings window under "Ideas for later" is the better fit, with values saved per user.
 
 ### Tick
 
