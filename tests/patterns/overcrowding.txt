@@ -1,0 +1,14 @@
+# The centre of a plus has 4 neighbours and dies; the arms survive and the corners are born.
+generations: 1
+start:
+.....
+..#..
+.###.
+..#..
+.....
+expected:
+.....
+.###.
+.#.#.
+.###.
+.....
