@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace GameOfLife.Core
 {
@@ -13,47 +14,51 @@ namespace GameOfLife.Core
         private const int MinLongSide = 100;
         private const int MinShortSide = 50;
 
-        private static readonly StartLayout[] LargeGrid =
-            { StartLayout.Mirrored, StartLayout.GunBattle, StartLayout.Fleet, StartLayout.Seeds };
-        private static readonly StartLayout[] SmallGrid = { StartLayout.Mirrored };
-
         private readonly Random _random;
         private readonly double _density;
-        private readonly double _randomShare;
+        private readonly LayoutRule[] _rules;
+        private readonly long _totalShare;
         private StartLayout _lastDesigned = StartLayout.Random; // Random until there is one
 
-        public StartLayouts(Random random, double density, double randomShare)
+        public StartLayouts(Random random, double density, IReadOnlyList<LayoutRule> rules)
         {
             if (random == null) throw new ArgumentNullException(nameof(random));
             // Written this way round so that NaN is rejected too.
             if (!(density >= 0 && density <= 1)) throw new ArgumentOutOfRangeException(nameof(density));
-            if (!(randomShare >= 0 && randomShare <= 1)) throw new ArgumentOutOfRangeException(nameof(randomShare));
+            if (rules == null) throw new ArgumentNullException(nameof(rules));
 
             _random = random;
             _density = density;
-            _randomShare = randomShare;
+            _rules = rules.ToArray(); // a copy, so later changes to the list have no effect
+
+            var listed = new HashSet<StartLayout>();
+            foreach (LayoutRule rule in _rules)
+            {
+                if (rule == null) throw new ArgumentException("A rule is null.", nameof(rules));
+                if (!listed.Add(rule.Layout))
+                    throw new ArgumentException("A layout is listed twice.", nameof(rules));
+                _totalShare += rule.Share;
+            }
+            if (_totalShare == 0) throw new ArgumentException("The shares add up to 0.", nameof(rules));
         }
 
         /// <summary>Picks the layout for the next game.</summary>
         public StartLayout Choose(int width, int height)
         {
-            if (_random.NextDouble() < _randomShare) return StartLayout.Random;
+            // Random has exactly its share of all games, whatever the grid size.
+            if (_random.NextDouble() * _totalShare < Find(StartLayout.Random)?.Share) return StartLayout.Random;
 
-            StartLayout[] fitting = Fits(width, height) ? LargeGrid : SmallGrid;
-            int last = Array.IndexOf(fitting, _lastDesigned);
-            int pick;
-            if (last < 0 || fitting.Length == 1)
-            {
-                pick = _random.Next(fitting.Length);
-            }
-            else
-            {
-                // Pick from the others, skipping over the last one.
-                pick = _random.Next(fitting.Length - 1);
-                if (pick >= last) pick++;
-            }
+            bool large = Fits(width, height);
+            List<LayoutRule> designed = _rules
+                .Where(r => r.Layout != StartLayout.Random && r.Share > 0 &&
+                    (large || r.Layout == StartLayout.Mirrored))
+                .ToList();
+            if (designed.Count == 0) return StartLayout.Random;
+            if (designed.Count > 1) designed.RemoveAll(r => r.Layout == _lastDesigned);
 
-            _lastDesigned = fitting[pick];
+            // Each takes a stretch as long as its share; see which one the ticket lands in.
+            double ticket = _random.NextDouble() * designed.Sum(r => (long)r.Share);
+            _lastDesigned = designed.First(r => (ticket -= r.Share) < 0).Layout;
             return _lastDesigned;
         }
 
@@ -88,16 +93,10 @@ namespace GameOfLife.Core
         }
 
         /// <summary>Fixed length of the game, or 0 to run until it goes quiet.</summary>
-        public static int RunGenerations(StartLayout layout)
-        {
-            switch (layout)
-            {
-                case StartLayout.GunBattle: return 600;
-                case StartLayout.Fleet: return 200;
-                case StartLayout.Seeds: return 400;
-                default: return 0;
-            }
-        }
+        public int RunGenerations(StartLayout layout) => Find(layout)?.Generations ?? 0;
+
+        // Null if the layout is not listed.
+        private LayoutRule Find(StartLayout layout) => Array.Find(_rules, r => r.Layout == layout);
 
         private static bool Fits(int width, int height) =>
             Math.Max(width, height) >= MinLongSide && Math.Min(width, height) >= MinShortSide;

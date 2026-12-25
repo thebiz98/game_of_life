@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using GameOfLife.Core;
+using GameOfLife.Screensaver;
 using Xunit;
 
 namespace GameOfLife.Tests
@@ -28,48 +29,135 @@ namespace GameOfLife.Tests
         [Fact]
         public void ConstructorRejectsBadArguments()
         {
-            Assert.Throws<ArgumentNullException>(() => new StartLayouts(null, 0.5, 0.5));
+            Assert.Throws<ArgumentNullException>(() => new StartLayouts(null, 0.5, Rules.Typical));
+            Assert.Throws<ArgumentNullException>(() => new StartLayouts(new Random(1), 0.5, null));
 
             foreach (double bad in new[] { -0.1, 1.1, double.NaN })
+                Assert.Throws<ArgumentOutOfRangeException>(() => new StartLayouts(new Random(1), bad, Rules.Typical));
+        }
+
+        [Fact]
+        public void ConstructorRejectsBadRules()
+        {
+            var fleet = new LayoutRule(StartLayout.Fleet, 1, 0);
+            var bad = new[]
             {
-                Assert.Throws<ArgumentOutOfRangeException>(() => new StartLayouts(new Random(1), bad, 0.5));
-                Assert.Throws<ArgumentOutOfRangeException>(() => new StartLayouts(new Random(1), 0.5, bad));
-            }
+                new LayoutRule[] { fleet, null },
+                new[] { fleet, new LayoutRule(StartLayout.Fleet, 2, 5) },
+                new[] { fleet, new LayoutRule(StartLayout.Fleet, 0, 0) },
+                new LayoutRule[0],
+                Rules.Shares(0, 0, 0, 0, 0),
+            };
+
+            foreach (LayoutRule[] rules in bad)
+                Assert.Throws<ArgumentException>(() => new StartLayouts(new Random(1), 0.5, rules));
+        }
+
+        [Fact]
+        public void ALayoutRuleKeepsItsValuesAndRejectsNegativeOnes()
+        {
+            var rule = new LayoutRule(StartLayout.Seeds, 3, 7);
+            Assert.Equal((StartLayout.Seeds, 3, 7), (rule.Layout, rule.Share, rule.Generations));
+            new LayoutRule(StartLayout.Random, 0, 0);
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => new LayoutRule(StartLayout.Random, -1, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new LayoutRule(StartLayout.Random, 0, -1));
+        }
+
+        // Shares and lengths are there to be tuned, so no values are checked.
+        [Fact]
+        public void TheSettingsTableListsEveryLayoutOnce()
+        {
+            Assert.Equal(All, Settings.Layouts.Select(r => r.Layout).OrderBy(l => l));
+            new StartLayouts(new Random(1), Settings.StartingDensity, Settings.Layouts);
+            Assert.Throws<NotSupportedException>(
+                () => ((IList<LayoutRule>)Settings.Layouts)[0] = new LayoutRule(StartLayout.Random, 1, 0));
+        }
+
+        [Fact]
+        public void RunGenerationsComesFromTheRules()
+        {
+            var layouts = new StartLayouts(new Random(1), 0.25, new[]
+            {
+                new LayoutRule(StartLayout.Random, 1, 11),
+                new LayoutRule(StartLayout.Fleet, 0, 22),
+                new LayoutRule(StartLayout.Seeds, 1, 0),
+            });
+
+            Assert.Equal(11, layouts.RunGenerations(StartLayout.Random));
+            Assert.Equal(22, layouts.RunGenerations(StartLayout.Fleet));
+            Assert.Equal(0, layouts.RunGenerations(StartLayout.Seeds));
+            Assert.Equal(0, layouts.RunGenerations(StartLayout.GunBattle)); // not listed
+        }
+
+        [Fact]
+        public void ChangingTheListAfterwardsHasNoEffect()
+        {
+            var rules = new List<LayoutRule> { new LayoutRule(StartLayout.Fleet, 1, 5) };
+            var layouts = new StartLayouts(new Random(1), 0.25, rules);
+
+            rules[0] = new LayoutRule(StartLayout.Seeds, 1, 9);
+            rules.Add(new LayoutRule(StartLayout.Random, 1000, 0));
+
+            Assert.All(Picks(layouts, 256, 144, 100), p => Assert.Equal(StartLayout.Fleet, p));
+            Assert.Equal(5, layouts.RunGenerations(StartLayout.Fleet));
         }
 
         [Theory]
-        [InlineData(StartLayout.Random, 0)]
-        [InlineData(StartLayout.Mirrored, 0)]
-        [InlineData(StartLayout.GunBattle, 600)]
-        [InlineData(StartLayout.Fleet, 200)]
-        [InlineData(StartLayout.Seeds, 400)]
-        public void RunGenerationsGivesTheFixedLength(StartLayout layout, int generations)
+        [InlineData(256, 144, 35, 65)]
+        [InlineData(256, 144, 3, 4)]
+        [InlineData(256, 144, 500, 200)]
+        [InlineData(50, 37, 35, 65)]
+        [InlineData(50, 37, 3, 4)]
+        public void RandomGetsItsShareOfGames(int width, int height, int random, int others)
         {
-            Assert.Equal(generations, StartLayouts.RunGenerations(layout));
+            // Mirrored takes a quarter of the rest, or all of it on a small grid.
+            var rules = Rules.Shares(random, others - 3 * (others / 4), others / 4, others / 4, others / 4);
+            var picks = Picks(new StartLayouts(new Random(1), 0.25, rules), width, height, 20000);
+
+            double expected = random / (double)(random + others);
+            Assert.InRange(picks.Count(p => p == StartLayout.Random) / 20000.0, expected - 0.015, expected + 0.015);
         }
 
         [Fact]
-        public void AboutTheRandomShareOfGamesAreRandom()
+        public void SharesTooLargeToAddAsIntsStillWork()
         {
-            var picks = Picks(new StartLayouts(new Random(1), 0.25, 0.35), 256, 144, 20000);
+            int max = int.MaxValue;
+            var layouts = new StartLayouts(new Random(1), 0.25, Rules.Shares(max, max, max, max, max));
+            var picks = Picks(layouts, 256, 144, 20000);
 
-            Assert.InRange(picks.Count(p => p == StartLayout.Random) / 20000.0, 0.335, 0.365);
+            foreach (StartLayout layout in All)
+                Assert.InRange(picks.Count(p => p == layout) / 20000.0, 0.18, 0.22);
         }
 
         [Fact]
-        public void ARandomShareOfZeroOrOneIsAbsolute()
+        public void UnlistedAndZeroShareLayoutsAreNeverChosen()
         {
-            Assert.DoesNotContain(StartLayout.Random, Picks(new StartLayouts(new Random(2), 0.25, 0), 256, 144, 500));
-            Assert.All(Picks(new StartLayouts(new Random(3), 0.25, 1), 256, 144, 500),
+            var rules = new[]
+            {
+                new LayoutRule(StartLayout.Mirrored, 1, 0),
+                new LayoutRule(StartLayout.GunBattle, 0, 0),
+                new LayoutRule(StartLayout.Seeds, 1, 0),
+            };
+            var picks = Picks(new StartLayouts(new Random(2), 0.25, rules), 256, 144, 1000);
+
+            Assert.Equal(new[] { StartLayout.Mirrored, StartLayout.Seeds }, picks.Distinct().OrderBy(p => p));
+        }
+
+        [Fact]
+        public void RandomWithAllTheShareIsTheOnlyPick()
+        {
+            Assert.All(Picks(new StartLayouts(new Random(3), 0.25, Rules.Shares(1, 0, 0, 0, 0)), 256, 144, 500),
                 p => Assert.Equal(StartLayout.Random, p));
         }
 
         [Theory]
-        [InlineData(0.0)]
-        [InlineData(0.35)]
-        public void DesignedLayoutsNeverRepeatAndAppearEquallyOften(double randomShare)
+        [InlineData(0)]
+        [InlineData(28)]
+        public void DesignedLayoutsNeverRepeatAndAppearEquallyOften(int randomShare)
         {
-            var designed = Picks(new StartLayouts(new Random(4), 0.25, randomShare), 256, 144, 20000)
+            var rules = Rules.Shares(randomShare, 13, 13, 13, 13);
+            var designed = Picks(new StartLayouts(new Random(4), 0.25, rules), 256, 144, 20000)
                 .Where(p => p != StartLayout.Random).ToList();
 
             for (int i = 1; i < designed.Count; i++)
@@ -80,13 +168,85 @@ namespace GameOfLife.Tests
         }
 
         [Theory]
+        [InlineData(0)]
+        [InlineData(5)]
+        public void ALargerShareComesUpMoreOften(int randomShare)
+        {
+            var rules = Rules.Shares(randomShare, 1, 2, 3, 6);
+            var designed = Picks(new StartLayouts(new Random(11), 0.25, rules), 256, 144, 60000)
+                .Where(p => p != StartLayout.Random).ToList();
+
+            for (int i = 1; i < designed.Count; i++)
+                Assert.NotEqual(designed[i - 1], designed[i]);
+
+            // Without repeats, the long-run frequency goes as share x (total - share): 11, 20, 27 and 36.
+            var expected = new[] { 11, 20, 27, 36 };
+            for (int i = 0; i < 4; i++)
+            {
+                double frequency = designed.Count(p => p == All[i + 1]) / (double)designed.Count;
+                Assert.InRange(frequency, expected[i] / 94.0 - 0.015, expected[i] / 94.0 + 0.015);
+            }
+        }
+
+        [Fact]
+        public void TheFirstPickFollowsTheSharesExactly()
+        {
+            var random = new Random(12);
+            var shares = new[] { 1, 2, 3, 4, 10 };
+            var rules = Rules.Shares(shares[0], shares[1], shares[2], shares[3], shares[4]);
+            var picks = Enumerable.Range(0, 20000)
+                .Select(_ => new StartLayouts(random, 0.25, rules).Choose(256, 144)).ToList();
+
+            foreach (StartLayout layout in All)
+            {
+                double expected = shares[(int)layout] / 20.0;
+                Assert.InRange(picks.Count(p => p == layout) / 20000.0, expected - 0.012, expected + 0.012);
+            }
+        }
+
+        [Fact]
+        public void ASingleDesignedLayoutRepeats()
+        {
+            var alone = Rules.Shares(0, 0, 0, 1, 0);
+            Assert.All(Picks(new StartLayouts(new Random(13), 0.25, alone), 256, 144, 500),
+                p => Assert.Equal(StartLayout.Fleet, p));
+
+            var withRandom = Rules.Shares(1, 0, 0, 1, 0);
+            var picks = Picks(new StartLayouts(new Random(13), 0.25, withRandom), 256, 144, 500);
+            Assert.Contains(Enumerable.Range(1, picks.Count - 1),
+                i => picks[i] == StartLayout.Fleet && picks[i - 1] == StartLayout.Fleet);
+        }
+
+        [Fact]
+        public void TwoDesignedLayoutsAlternate()
+        {
+            var rules = Rules.Shares(0, 0, 9, 0, 1);
+            var picks = Picks(new StartLayouts(new Random(14), 0.25, rules), 256, 144, 500);
+
+            Assert.Equal(new[] { StartLayout.GunBattle, StartLayout.Seeds }, picks.Distinct().OrderBy(p => p));
+            for (int i = 1; i < picks.Count; i++)
+                Assert.NotEqual(picks[i - 1], picks[i]);
+        }
+
+        [Fact]
+        public void RandomIsUsedWhenNoDesignedLayoutCanTakePart()
+        {
+            var rules = Rules.Shares(0, 0, 1, 0, 0);
+
+            Assert.All(Picks(new StartLayouts(new Random(15), 0.25, rules), 50, 37, 100),
+                p => Assert.Equal(StartLayout.Random, p));
+            Assert.All(Picks(new StartLayouts(new Random(15), 0.25, rules), 256, 144, 100),
+                p => Assert.Equal(StartLayout.GunBattle, p));
+        }
+
+        [Theory]
         [InlineData(99, 50)]
         [InlineData(100, 49)]
         [InlineData(49, 100)]
         [InlineData(50, 37)]
         public void SmallGridsOnlyGetRandomAndMirrored(int width, int height)
         {
-            var picks = Picks(new StartLayouts(new Random(5), 0.25, 0.35), width, height, 500);
+            var picks = Picks(new StartLayouts(new Random(5), 0.25, Rules.Typical), width, height, 500);
 
             Assert.Equal(new[] { StartLayout.Random, StartLayout.Mirrored }, picks.Distinct().OrderBy(p => p));
             Assert.Contains(Enumerable.Range(1, picks.Count - 1),
@@ -98,7 +258,7 @@ namespace GameOfLife.Tests
         [InlineData(50, 100)]
         public void TheSmallestLargeGridGetsEveryLayout(int width, int height)
         {
-            var picks = Picks(new StartLayouts(new Random(6), 0.25, 0.35), width, height, 500);
+            var picks = Picks(new StartLayouts(new Random(6), 0.25, Rules.Typical), width, height, 500);
 
             Assert.Equal(All, picks.Distinct().OrderBy(p => p));
         }
@@ -112,7 +272,7 @@ namespace GameOfLife.Tests
             for (int seed = 0; seed < 40; seed++)
             {
                 var grid = new LifeGrid(width, height);
-                new StartLayouts(new Random(seed), 0.25, 0).Place(grid, StartLayout.Mirrored);
+                new StartLayouts(new Random(seed), 0.25, Rules.DesignedOnly).Place(grid, StartLayout.Mirrored);
                 Assert.True(IsLeftRightSymmetric(grid));
                 bool topBottom = IsTopBottomSymmetric(grid);
                 if (topBottom) both++;
@@ -133,7 +293,7 @@ namespace GameOfLife.Tests
             var grid = new LifeGrid(width, height);
             for (int seed = 0; seed < 8; seed++)
             {
-                var layouts = new StartLayouts(new Random(seed), 0.25, 0.35);
+                var layouts = new StartLayouts(new Random(seed), 0.25, Rules.Typical);
                 foreach (StartLayout layout in All)
                 {
                     FillAndStep(grid);
@@ -160,7 +320,7 @@ namespace GameOfLife.Tests
                 int shortSide = sizes.Next(50, Math.Min(longSide, 300) + 1);
                 bool portrait = sizes.Next(2) == 0;
                 var grid = new LifeGrid(portrait ? shortSide : longSide, portrait ? longSide : shortSide);
-                var layouts = new StartLayouts(sizes, 0.25, 0.35);
+                var layouts = new StartLayouts(sizes, 0.25, Rules.Typical);
 
                 CheckGunBattle(layouts, grid, round % 5 == 0);
                 CheckFleet(layouts, grid);
@@ -172,15 +332,15 @@ namespace GameOfLife.Tests
         public void TheSameSeedGivesTheSameGridAndChoices()
         {
             Assert.Equal(
-                Picks(new StartLayouts(new Random(9), 0.25, 0.35), 256, 144, 100),
-                Picks(new StartLayouts(new Random(9), 0.25, 0.35), 256, 144, 100));
+                Picks(new StartLayouts(new Random(9), 0.25, Rules.Typical), 256, 144, 100),
+                Picks(new StartLayouts(new Random(9), 0.25, Rules.Typical), 256, 144, 100));
 
             foreach (StartLayout layout in All)
             {
                 var a = new LifeGrid(200, 120);
                 var b = new LifeGrid(200, 120);
-                new StartLayouts(new Random(10), 0.25, 0.35).Place(a, layout);
-                new StartLayouts(new Random(10), 0.25, 0.35).Place(b, layout);
+                new StartLayouts(new Random(10), 0.25, Rules.Typical).Place(a, layout);
+                new StartLayouts(new Random(10), 0.25, Rules.Typical).Place(b, layout);
                 Assert.Equal(GridCells.Snapshot(a), GridCells.Snapshot(b));
             }
         }
@@ -189,7 +349,7 @@ namespace GameOfLife.Tests
         public void TheSmallestGridTakesRandomAndMirrored()
         {
             var grid = new LifeGrid(3, 3);
-            var layouts = new StartLayouts(new Random(1), 1.0, 0);
+            var layouts = new StartLayouts(new Random(1), 1.0, Rules.DesignedOnly);
 
             foreach (StartLayout layout in new[] { StartLayout.Random, StartLayout.Mirrored })
             {

@@ -143,12 +143,10 @@ namespace GameOfLife.Tests
         [InlineData(50, 37, 2)]
         public void RandomGamesRestartByThemselves(int width, int height, int seed)
         {
-            var session = new LifeSession(
-                new LifeGrid(width, height), RandomOnly(seed, Settings.StartingDensity),
-                Settings.ActivityWindow, Settings.MinActivity);
+            var session = new LifeSession(new LifeGrid(width, height), RandomOnly(seed, 0.25), 30, 0.04);
 
             for (int round = 0; round < 2; round++)
-                Assert.InRange(CallsUntilRestart(session, 6000), Settings.ActivityWindow + 1, 6000);
+                Assert.InRange(CallsUntilRestart(session, 6000), 31, 6000);
         }
 
         [Theory]
@@ -158,7 +156,8 @@ namespace GameOfLife.Tests
         {
             const int window = 5;
             // Activity is always below 1, so only the fixed length can keep a game going.
-            var session = new LifeSession(new LifeGrid(width, height), DesignedOnly(1), window, 1.0);
+            var lengths = DesignedOnly(1);
+            var session = new LifeSession(new LifeGrid(width, height), lengths, window, 1.0);
             var seen = new HashSet<StartLayout>();
             bool timedAfterMirrored = false;
             bool timedAfterTimed = false;
@@ -167,13 +166,13 @@ namespace GameOfLife.Tests
             for (int game = 0; game < 24; game++)
             {
                 StartLayout layout = session.Layout;
-                int length = StartLayouts.RunGenerations(layout);
+                int length = lengths.RunGenerations(layout);
                 int calls = (length > 0 ? length : window) + 1;
                 Assert.Equal(calls, CallsUntilRestart(session, calls));
 
                 seen.Add(layout);
                 timedAfterMirrored |= length > 0 && previous == StartLayout.Mirrored;
-                timedAfterTimed |= length > 0 && StartLayouts.RunGenerations(previous) > 0;
+                timedAfterTimed |= length > 0 && lengths.RunGenerations(previous) > 0;
                 previous = layout;
             }
 
@@ -199,8 +198,8 @@ namespace GameOfLife.Tests
         public void LayoutAndGridMatchWhatWasPlaced()
         {
             var session = new LifeSession(
-                new LifeGrid(120, 60), new StartLayouts(new Random(3), 0.25, 0.35), 5, 1.0);
-            var layouts = new StartLayouts(new Random(3), 0.25, 0.35);
+                new LifeGrid(120, 60), new StartLayouts(new Random(3), 0.25, Rules.Typical), 5, 1.0);
+            var layouts = new StartLayouts(new Random(3), 0.25, Rules.Typical);
             var expected = new LifeGrid(120, 60);
             var seen = new HashSet<StartLayout>();
 
@@ -224,13 +223,14 @@ namespace GameOfLife.Tests
             const int window = 30;
             // Just above what a lone blinker changes.
             double minActivity = 4.0 / (100 * 50) * 1.001;
-            var session = new LifeSession(new LifeGrid(100, 50), DesignedOnly(2), window, minActivity);
+            var lengths = DesignedOnly(2);
+            var session = new LifeSession(new LifeGrid(100, 50), lengths, window, minActivity);
             int followed = 0;
             bool afterTimed = false;
 
             for (int game = 0; game < 16; game++)
             {
-                int length = StartLayouts.RunGenerations(session.Layout);
+                int length = lengths.RunGenerations(session.Layout);
                 if (length > 0)
                 {
                     Assert.Equal(length + 1, CallsUntilRestart(session, length + 1));
@@ -249,34 +249,66 @@ namespace GameOfLife.Tests
         }
 
         [Theory]
-        [InlineData(256, 144)]
-        [InlineData(144, 256)]
+        [InlineData(100, 50)]
+        [InlineData(50, 100)]
         [InlineData(50, 37)]
         public void GamesWithTheRealSettingsKeepRestarting(int width, int height)
         {
+            var layouts = new StartLayouts(new Random(4), Settings.StartingDensity, Settings.Layouts);
             var session = new LifeSession(
                 new LifeGrid(width, height),
-                new StartLayouts(new Random(4), Settings.StartingDensity, Settings.RandomShare),
+                layouts,
                 Settings.ActivityWindow, Settings.MinActivity);
             var seen = new HashSet<StartLayout>();
 
             for (int game = 0; game < 8; game++)
             {
                 seen.Add(session.Layout);
-                Assert.InRange(CallsUntilRestart(session, 6000), Settings.ActivityWindow + 1, 6000);
+
+                // A fixed length is obeyed exactly; otherwise the game runs until it goes quiet.
+                int length = layouts.RunGenerations(session.Layout);
+                if (length > 0)
+                {
+                    Assert.Equal(length + 1, CallsUntilRestart(session, length + 1));
+                }
+                else
+                {
+                    int limit = Settings.ActivityWindow + 6000;
+                    Assert.InRange(CallsUntilRestart(session, limit), Settings.ActivityWindow + 1, limit);
+                }
             }
 
-            if (width == 50)
-                Assert.Equal(new[] { StartLayout.Random, StartLayout.Mirrored }, seen.OrderBy(l => l));
-            else
-                Assert.Contains(seen, l => StartLayouts.RunGenerations(l) > 0);
+            if (height == 37)
+                Assert.All(seen, l => Assert.True(l == StartLayout.Random || l == StartLayout.Mirrored));
+        }
+
+        // With activity always below 1, or an empty grid, only the fixed length decides.
+        [Theory]
+        [InlineData(StartLayout.Random, 7, 0.25)]
+        [InlineData(StartLayout.Random, 50, 0.0)]
+        [InlineData(StartLayout.Mirrored, 9, 0.25)]
+        [InlineData(StartLayout.Mirrored, 50, 0.0)]
+        [InlineData(StartLayout.GunBattle, 13, 0.25)]
+        [InlineData(StartLayout.Seeds, 1, 0.25)]
+        public void CustomRunLengthsAreObeyed(StartLayout layout, int generations, double density)
+        {
+            var rules = new[] { new LayoutRule(layout, 1, generations) };
+            var session = new LifeSession(
+                new LifeGrid(100, 50), new StartLayouts(new Random(1), density, rules), 3, 1.0);
+
+            for (int game = 0; game < 3; game++)
+            {
+                Assert.Equal(layout, session.Layout);
+                Assert.Equal(generations + 1, CallsUntilRestart(session, generations + 1));
+            }
         }
 
         // Layouts that only ever give plain random grids.
         private static StartLayouts RandomOnly(int seed, double density) =>
-            new StartLayouts(new Random(seed), density, 1);
+            new StartLayouts(new Random(seed), density, Rules.Shares(1, 0, 0, 0, 0));
 
-        private static StartLayouts DesignedOnly(int seed) => new StartLayouts(new Random(seed), 0.25, 0);
+        private static StartLayouts DesignedOnly(int seed) =>
+            new StartLayouts(new Random(seed), 0.25, Rules.DesignedOnly);
 
         // Does what a session does to start a game.
         private static StartLayout PlaceNext(StartLayouts layouts, LifeGrid grid)

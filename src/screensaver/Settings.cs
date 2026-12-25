@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Drawing;
+using GameOfLife.Core;
 
 namespace GameOfLife.Screensaver
 {
@@ -17,8 +20,17 @@ namespace GameOfLife.Screensaver
         /// <summary>Chance that each cell starts alive.</summary>
         public const double StartingDensity = 0.25;
 
-        /// <summary>Share of games that start from plain random cells; the rest use a designed layout.</summary>
-        public const double RandomShare = 0.35;
+        // Gun battle, fleet and seeds need a length because they never reach MinActivity.
+        // A share of 0 turns a layout off.
+        public static readonly IReadOnlyList<LayoutRule> Layouts = Array.AsReadOnly(new[]
+        {
+            //             layout,                share of games, generations to run (0 = until quiet)
+            new LayoutRule(StartLayout.Random,    35,             0),
+            new LayoutRule(StartLayout.Mirrored,  17,             0),
+            new LayoutRule(StartLayout.GunBattle, 16,             60 * GenerationsPerSecond),
+            new LayoutRule(StartLayout.Fleet,     16,             20 * GenerationsPerSecond),
+            new LayoutRule(StartLayout.Seeds,     16,             40 * GenerationsPerSecond),
+        });
 
         /// <summary>Generations over which activity is averaged.</summary>
         public const int ActivityWindow = 30;

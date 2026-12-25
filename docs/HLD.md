@@ -41,7 +41,7 @@ Each cell is alive or dead and has 8 neighbours. All cells update at the same ti
            |             |
            +-> LifeGrid <+
            |      ^
-           +-> StartLayouts -> Patterns
+           +-> StartLayouts -> Patterns, LayoutRule
 
               both tested with tests/patterns/*.txt
 ```
@@ -54,7 +54,7 @@ Each cell is alive or dead and has 8 neighbours. All cells update at the same ti
 GameOfLife.sln
 build.ps1                    tests, builds, copies the result to dist/
 docs/HLD.md
-src/core/                    LifeGrid, Patterns, StartLayouts, LifeSession
+src/core/                    LifeGrid, Patterns, LayoutRule, StartLayouts, LifeSession
 src/screensaver/             Screensaver.csproj and the Windows classes
 tests/Tests.csproj           tests
 tests/patterns/*.txt         shared test patterns
@@ -85,26 +85,38 @@ It keeps two `byte[]` buffers and swaps them. `Step()` allocates nothing.
 
 Named shapes as small text drawings, `#` alive and `.` dead, one string per row: `GliderGun` (Gosper gun, 36 x 9, fires down and right), `LightShip`, `MediumShip`, `HeavyShip` (all heading left), `RPentomino` and `Acorn`. `StartLayouts` flips and turns them as needed.
 
+### `LayoutRule`
+
+One row of the layout table: `LayoutRule(StartLayout layout, int share, int generations)`, with read-only properties `Layout`, `Share` and `Generations`. `Share` is how often the layout is used relative to the others; 0 turns it off. `Generations` is the fixed length of its games, or 0 to run until quiet. Throws `ArgumentOutOfRangeException` if either number is negative.
+
+The table itself is in the screensaver's `Settings` and is passed in, so the core holds no shares or lengths.
+
 ### `StartLayouts`
 
 `enum StartLayout { Random, Mirrored, GunBattle, Fleet, Seeds }`. All but `Random` are *designed* layouts.
 
 | Member | Behaviour |
 |---|---|
-| `StartLayouts(Random random, double density, double randomShare)` | Throws `ArgumentOutOfRangeException` if `density` or `randomShare` is not from 0 to 1. |
+| `StartLayouts(Random random, double density, IReadOnlyList<LayoutRule> rules)` | Throws `ArgumentOutOfRangeException` if `density` is not from 0 to 1, and `ArgumentException` if a layout is listed twice or the shares add up to 0. A layout that is not listed is never chosen. |
 | `StartLayout Choose(int width, int height)` | Picks the layout for the next game. |
 | `void Place(LifeGrid grid, StartLayout layout)` | Replaces the whole grid with that layout. `ChangedCount` becomes 0. Throws `ArgumentException` if the layout does not fit the grid. |
-| `static int RunGenerations(StartLayout layout)` | Fixed length of the game, or 0 to run until it goes quiet. |
+| `int RunGenerations(StartLayout layout)` | The layout's `Generations` from the rules, or 0 if it is not listed. |
 
-Choosing: `Random` with probability `randomShare`, otherwise an equal pick among the designed layouts that fit, leaving out the designed layout chosen last if there is another. `GunBattle`, `Fleet` and `Seeds` fit when the long side is at least 100 cells and the short side at least 50. On smaller grids, including the preview box, only `Random` and `Mirrored` are used.
+Choosing:
 
-| Layout | Start | Generations |
-|---|---|---|
-| `Random` | `Randomize` with `density`. | 0 |
-| `Mirrored` | Random cells at `density`, mirrored left-right, or both left-right and top-bottom, with equal chance. The rules keep the symmetry. | 0 |
-| `GunBattle` | Guns along the top and bottom edges, all firing inwards. | 600 |
-| `Fleet` | Rows of ships in both halves, heading for each other. | 200 |
-| `Seeds` | Scattered R-pentominoes and acorns that burst into chaos. | 400 |
+1. `Random` is chosen with probability (its share / total of all shares), whatever the grid size.
+2. Otherwise one of the designed layouts is chosen, weighted by share. Only those that fit the grid and have a share above 0 take part. The designed layout chosen last is left out if there is another. This makes the designed shares approximate: one with a very large share comes up less often than its share says.
+3. If no designed layout can take part, `Random` is used, even if its share is 0.
+
+`GunBattle`, `Fleet` and `Seeds` fit when the long side is at least 100 cells and the short side at least 50. On smaller grids, including the preview box, only `Random` and `Mirrored` are used.
+
+| Layout | Start |
+|---|---|
+| `Random` | `Randomize` with `density`. |
+| `Mirrored` | Random cells at `density`, mirrored left-right, or both left-right and top-bottom, with equal chance. The rules keep the symmetry. |
+| `GunBattle` | Guns along the top and bottom edges, all firing inwards. |
+| `Fleet` | Rows of ships in both halves, heading for each other. |
+| `Seeds` | Scattered R-pentominoes and acorns that burst into chaos. |
 
 `GunBattle`, `Fleet` and `Seeds` are planned in landscape, with W the long side and H the short side. If the grid is taller than wide, x and y are swapped when cells are set. A *shift* is a new random number of cells for each pattern and axis. The spacing guarantees that patterns never overlap.
 
@@ -154,12 +166,23 @@ Random and mirrored games have no time limit, because they go quiet by themselve
 | Live colour | `#E8E2C8`, a warm off-white |
 | Background colour | `#0A0A0A` |
 | Starting density | 0.25 |
-| Random share | 0.35 (35% of games start from plain random cells) |
 | Activity window | 30 generations (3 seconds) |
 | Minimum activity | 0.04 (4% of cells) |
 | Mouse movement to exit | more than 10 px |
 
 These are constants in the code, not a config file. The screensaver is one file that may sit in `System32`, where a config beside it could get separated and would need admin rights to edit. If settings should change without a rebuild, the settings window under "Ideas for later" is the better fit, with values saved per user.
+
+`Settings.Layouts` is the table of layout rules:
+
+| Layout | Share | Length |
+|---|---|---|
+| `Random` | 35 | until quiet |
+| `Mirrored` | 17 | until quiet |
+| `GunBattle` | 16 | 60 seconds |
+| `Fleet` | 16 | 20 seconds |
+| `Seeds` | 16 | 40 seconds |
+
+Lengths are written as seconds times `GenerationsPerSecond`, so they stay right if the speed changes. The last three need a fixed length: they never reach the minimum activity, so running until quiet would end them after 3 seconds.
 
 ### Tick
 

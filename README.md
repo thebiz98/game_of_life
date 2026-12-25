@@ -8,13 +8,13 @@ The design is described in [docs/HLD.md](docs/HLD.md).
 
 Each game starts from one of these, picked at random:
 
-| Layout | What you see | How long it runs |
-|---|---|---|
-| Random (35% of games) | Cells scattered everywhere | Until little is moving, usually about 35 seconds |
-| Mirrored | Random cells in a mirror pattern, like a kaleidoscope | Until little is moving, usually about 25 seconds |
-| Gun battle | Glider guns firing at each other's gliders | 60 seconds |
-| Fleet | Two fleets of spaceships meeting head-on | 20 seconds |
-| Seeds | A few tiny shapes that burst into chaos | 40 seconds |
+| Layout | Share of games | What you see | How long it runs |
+|---|---|---|---|
+| Random | 35% | Cells scattered everywhere | Until little is moving, usually about 35 seconds |
+| Mirrored | about 16% | Random cells in a mirror pattern, like a kaleidoscope | Until little is moving, usually about 25 seconds |
+| Gun battle | about 16% | Glider guns firing at each other's gliders | 60 seconds |
+| Fleet | about 16% | Two fleets of spaceships meeting head-on | 20 seconds |
+| Seeds | about 16% | A few tiny shapes that burst into chaos | 40 seconds |
 
 The small preview in Windows only shows the first two, because the others don't fit.
 
@@ -63,7 +63,7 @@ The display must stay on longer than the wait time, or you won't see the screens
 
 ## Change how it looks
 
-Speed, cell size, colours and restart timing are in `src/screensaver/Settings.cs`. Edit, then build again. `RandomShare` sets how many games start from plain random cells. To restart random and mirrored games sooner, raise `MinActivity`; to let them run longer, lower it. The other layouts have fixed lengths, set in `src/core/StartLayouts.cs`. If you copied the file to `System32`, copy the new one there too.
+Speed, cell size, colours and restart timing are in `src/screensaver/Settings.cs`. Edit, then build again. The `Layouts` table there sets how often each starting layout is used and how long it runs; a share of 0 turns a layout off. To restart random and mirrored games sooner, raise `MinActivity`; to let them run longer, lower it. If you copied the file to `System32`, copy the new one there too.
 
 ## Run the tests
 

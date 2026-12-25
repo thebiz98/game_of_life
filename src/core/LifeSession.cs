@@ -14,7 +14,8 @@ namespace GameOfLife.Core
         private int _recorded; // steps in the window
         private int _next;     // slot for the next step, the oldest once full
 
-        private int _steps; // steps in this game
+        private int _steps;  // steps in this game
+        private int _length; // fixed length of this game, or 0
 
         public LifeSession(LifeGrid grid, StartLayouts layouts, int activityWindow, double minActivity)
         {
@@ -41,9 +42,8 @@ namespace GameOfLife.Core
         public bool Advance()
         {
             // A game of fixed length ignores activity; the others run until they go quiet.
-            int length = StartLayouts.RunGenerations(Layout);
-            bool over = length > 0
-                ? _steps >= length
+            bool over = _length > 0
+                ? _steps >= _length
                 : _recorded == _window.Length && Activity() < _minActivity;
             if (over)
             {
@@ -73,6 +73,7 @@ namespace GameOfLife.Core
         {
             Layout = _layouts.Choose(Grid.Width, Grid.Height);
             _layouts.Place(Grid, Layout);
+            _length = _layouts.RunGenerations(Layout);
             Array.Clear(_window, 0, _window.Length);
             _total = 0;
             _recorded = 0;
