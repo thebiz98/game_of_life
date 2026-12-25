@@ -153,7 +153,13 @@ Arguments ignore case, may start with `/` or `-`, and accept `/p 123` and `/p:12
 
 In full screen any key, click, wheel or mouse movement beyond the limit closes every window. Movement is measured from the first position seen, because Windows sends a mouse-move event when the window opens. The preview ignores input.
 
+The preview is created as a child window of the box, so Windows destroys the two together. Each tick also checks that the box still exists. A handle that is no longer a window makes the process exit quietly.
+
 `app.manifest` declares per-monitor DPI awareness, so sizes are true pixels.
+
+### Not yet tested
+
+More than one monitor, and display scaling other than 100%.
 
 ## Performance
 

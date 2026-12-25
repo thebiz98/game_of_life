@@ -16,6 +16,7 @@ coverage*.xml
 *.user
 *.suo
 .claude/settings.local.json
+.claude/worktrees/
 
 # Browser version, later
 node_modules/

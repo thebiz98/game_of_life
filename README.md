@@ -70,6 +70,8 @@ A browser version is planned; see the design document.
 
 ## Problems
 
+Running on several monitors, or with display scaling other than 100%, has not been tested yet.
+
 - **It never starts:** check that a screensaver is selected and the display-off time is longer than the wait time. Video players and some other apps also hold it off.
 - **The build says a file is in use:** close the screensaver and its settings window, then build again.
 - **`dotnet` is not found:** open a new terminal after installing the SDK.
