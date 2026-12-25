@@ -19,6 +19,11 @@
   <ItemGroup>
     <!-- The core has no project of its own; its sources are compiled directly. -->
     <Compile Include="..\src\core\**\*.cs" LinkBase="core" />
+    <!-- Screensaver classes without UI, so they can be tested. -->
+    <Compile Include="..\src\screensaver\Settings.cs" LinkBase="screensaver" />
+    <Compile Include="..\src\screensaver\LaunchOptions.cs" LinkBase="screensaver" />
+    <Compile Include="..\src\screensaver\GridRenderer.cs" LinkBase="screensaver" />
+    <Reference Include="System.Drawing" />
     <None Include="patterns\*.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
