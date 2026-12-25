@@ -88,7 +88,7 @@ It keeps two `byte[]` buffers and swaps them. `Step()` allocates nothing.
 | `bool Record(ulong hash)` | Returns true if the hash is among those remembered, then remembers it, dropping the oldest when full. |
 | `void Reset()` | Forgets everything. |
 
-A repeated hash means the game has become still or is repeating. A history of 60 covers the common cycle lengths, including 2, 3 and 15 together (30).
+A repeated hash means the game has become still or is repeating. `LifeSession` uses a history of 60, kept as a constant there, which covers the common cycle lengths, including 2, 3 and 15 together (30).
 
 ### `LifeSession`
 
@@ -127,7 +127,6 @@ Restart logic:
 | Starting density | 0.25 |
 | Settled generations | 30 (3 seconds) |
 | Maximum generations | 6000 (10 minutes) |
-| Cycle history | 60 |
 | Mouse movement to exit | more than 10 px |
 
 ### Tick
