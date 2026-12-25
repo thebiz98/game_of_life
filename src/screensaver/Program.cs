@@ -10,8 +10,31 @@ namespace GameOfLife.Screensaver
         {
             Application.EnableVisualStyles();
 
-            // Full screen and preview are not built yet, so every mode shows the message.
-            ShowNoSettings();
+            switch (LaunchOptions.Parse(args).Mode)
+            {
+                case LaunchMode.FullScreen:
+                    RunFullScreen();
+                    break;
+                case LaunchMode.Preview:
+                    // Not built yet; the preview box stays empty.
+                    break;
+                default:
+                    ShowNoSettings();
+                    break;
+            }
+        }
+
+        private static void RunFullScreen()
+        {
+            foreach (Screen screen in Screen.AllScreens)
+            {
+                // Seeded from a GUID: clock seeds made this close together would be the same.
+                var random = new Random(Guid.NewGuid().GetHashCode());
+                new ScreensaverForm(screen.Bounds, random).Show();
+            }
+
+            // Runs until a window calls Application.ExitThread.
+            Application.Run();
         }
 
         private static void ShowNoSettings()
