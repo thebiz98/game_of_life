@@ -2,11 +2,10 @@ using System;
 
 namespace GameOfLife.Core
 {
-    /// <summary>Runs a random game and starts a new one when too few cells are changing.</summary>
+    /// <summary>Runs one game after another, each from a start layout chosen for it.</summary>
     public class LifeSession
     {
-        private readonly Random _random;
-        private readonly double _density;
+        private readonly StartLayouts _layouts;
         private readonly double _minActivity;
 
         // Ring buffer of the last ChangedCount values, with their total.
@@ -15,18 +14,18 @@ namespace GameOfLife.Core
         private int _recorded; // steps in the window
         private int _next;     // slot for the next step, the oldest once full
 
-        public LifeSession(LifeGrid grid, Random random, double density, int activityWindow, double minActivity)
+        private int _steps; // steps in this game
+
+        public LifeSession(LifeGrid grid, StartLayouts layouts, int activityWindow, double minActivity)
         {
             if (grid == null) throw new ArgumentNullException(nameof(grid));
-            if (random == null) throw new ArgumentNullException(nameof(random));
-            // Written this way round so that NaN is rejected too.
-            if (!(density >= 0 && density <= 1)) throw new ArgumentOutOfRangeException(nameof(density));
+            if (layouts == null) throw new ArgumentNullException(nameof(layouts));
             if (activityWindow < 1) throw new ArgumentOutOfRangeException(nameof(activityWindow));
+            // Written this way round so that NaN is rejected too.
             if (!(minActivity >= 0 && minActivity <= 1)) throw new ArgumentOutOfRangeException(nameof(minActivity));
 
             Grid = grid;
-            _random = random;
-            _density = density;
+            _layouts = layouts;
             _window = new int[activityWindow];
             _minActivity = minActivity;
 
@@ -35,10 +34,18 @@ namespace GameOfLife.Core
 
         public LifeGrid Grid { get; }
 
-        /// <summary>Moves on one tick. True means a new random grid, so everything must be redrawn.</summary>
+        /// <summary>The layout this game started from.</summary>
+        public StartLayout Layout { get; private set; }
+
+        /// <summary>Moves on one tick. True means a new game, so everything must be redrawn.</summary>
         public bool Advance()
         {
-            if (_recorded == _window.Length && Activity() < _minActivity)
+            // A game of fixed length ignores activity; the others run until they go quiet.
+            int length = StartLayouts.RunGenerations(Layout);
+            bool over = length > 0
+                ? _steps >= length
+                : _recorded == _window.Length && Activity() < _minActivity;
+            if (over)
             {
                 Restart();
                 return true;
@@ -46,6 +53,7 @@ namespace GameOfLife.Core
 
             Grid.Step();
             Record(Grid.ChangedCount);
+            _steps++;
             return false;
         }
 
@@ -63,11 +71,13 @@ namespace GameOfLife.Core
 
         private void Restart()
         {
-            Grid.Randomize(_random, _density);
+            Layout = _layouts.Choose(Grid.Width, Grid.Height);
+            _layouts.Place(Grid, Layout);
             Array.Clear(_window, 0, _window.Length);
             _total = 0;
             _recorded = 0;
             _next = 0;
+            _steps = 0;
         }
     }
 }

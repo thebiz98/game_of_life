@@ -92,8 +92,7 @@ namespace GameOfLife.Screensaver
             _renderer = new GridRenderer(ClientSize.Width, ClientSize.Height, _cellSize);
             _session = new LifeSession(
                 new LifeGrid(_renderer.Columns, _renderer.Rows),
-                _random,
-                Settings.StartingDensity,
+                new StartLayouts(_random, Settings.StartingDensity, Settings.RandomShare),
                 Settings.ActivityWindow,
                 Settings.MinActivity);
             _renderer.DrawAll(_session.Grid);

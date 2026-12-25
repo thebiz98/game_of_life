@@ -1,8 +1,22 @@
 # Game of Life screensaver
 
-A lightweight Windows screensaver that runs [Conway's Game of Life](https://en.wikipedia.org/wiki/Conway%27s_Game_of_Life). It fills the screen with random cells, lets them evolve, and starts again when too little is moving. Each monitor runs its own game.
+A lightweight Windows screensaver that runs [Conway's Game of Life](https://en.wikipedia.org/wiki/Conway%27s_Game_of_Life). It fills the screen with cells, lets them evolve, and regularly starts again with a new layout. Each monitor runs its own game.
 
 The design is described in [docs/HLD.md](docs/HLD.md).
+
+## Starting layouts
+
+Each game starts from one of these, picked at random:
+
+| Layout | What you see | How long it runs |
+|---|---|---|
+| Random (35% of games) | Cells scattered everywhere | Until little is moving, usually about 35 seconds |
+| Mirrored | Random cells in a mirror pattern, like a kaleidoscope | Until little is moving, usually about 25 seconds |
+| Gun battle | Glider guns firing at each other's gliders | 60 seconds |
+| Fleet | Two fleets of spaceships meeting head-on | 20 seconds |
+| Seeds | A few tiny shapes that burst into chaos | 40 seconds |
+
+The small preview in Windows only shows the first two, because the others don't fit.
 
 ## Build
 
@@ -49,7 +63,7 @@ The display must stay on longer than the wait time, or you won't see the screens
 
 ## Change how it looks
 
-Speed, cell size, colours and restart timing are in `src/screensaver/Settings.cs`. Edit, then build again. To restart sooner, raise `MinActivity`; to let games run longer, lower it. If you copied the file to `System32`, copy the new one there too.
+Speed, cell size, colours and restart timing are in `src/screensaver/Settings.cs`. Edit, then build again. `RandomShare` sets how many games start from plain random cells. To restart random and mirrored games sooner, raise `MinActivity`; to let them run longer, lower it. The other layouts have fixed lengths, set in `src/core/StartLayouts.cs`. If you copied the file to `System32`, copy the new one there too.
 
 ## Run the tests
 

@@ -17,6 +17,9 @@ namespace GameOfLife.Screensaver
         /// <summary>Chance that each cell starts alive.</summary>
         public const double StartingDensity = 0.25;
 
+        /// <summary>Share of games that start from plain random cells; the rest use a designed layout.</summary>
+        public const double RandomShare = 0.35;
+
         /// <summary>Generations over which activity is averaged.</summary>
         public const int ActivityWindow = 30;
 
