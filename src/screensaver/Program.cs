@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Windows.Forms;
 
 namespace GameOfLife.Screensaver
@@ -10,13 +11,15 @@ namespace GameOfLife.Screensaver
         {
             Application.EnableVisualStyles();
 
-            switch (LaunchOptions.Parse(args).Mode)
+            LaunchOptions options = LaunchOptions.Parse(args);
+
+            switch (options.Mode)
             {
                 case LaunchMode.FullScreen:
                     RunFullScreen();
                     break;
                 case LaunchMode.Preview:
-                    // Not built yet; the preview box stays empty.
+                    RunPreview(options.PreviewHandle);
                     break;
                 default:
                     ShowNoSettings();
@@ -35,6 +38,26 @@ namespace GameOfLife.Screensaver
 
             // Runs until a window calls Application.ExitThread.
             Application.Run();
+        }
+
+        private static void RunPreview(IntPtr box)
+        {
+            if (!NativeMethods.IsWindow(box)) return;
+
+            try
+            {
+                using (var form = new ScreensaverForm(box, new Random()))
+                {
+                    form.Show();
+
+                    // Runs until the box closes.
+                    Application.Run();
+                }
+            }
+            catch (Win32Exception) when (!NativeMethods.IsWindow(box))
+            {
+                // The box closed while the window was being set up; there is nothing to show.
+            }
         }
 
         private static void ShowNoSettings()
